@@ -38,7 +38,8 @@ Quick setup - first create a GitLab OAuth application:
 2. Create a new application with:
    - **Name**: `GitLab MCP Server` (or any name you prefer)
    - **Redirect URI**: `http://127.0.0.1:8888/callback`
-   - **Scopes**: Select `api` (provides complete read/write access to the API)
+   - **Scopes**: Select the scope(s) you want enabled for this OAuth app. The server requests scopes via `GITLAB_OAUTH_SCOPE` (default: `api`).
+     - **Important**: The requested scopes must be a **subset** of the scopes selected on the OAuth app (you can request a more restrictive set, e.g. `read_api read_user`).
 3. Copy the **Application ID** (this is your Client ID)
 
 Then configure the MCP server with OAuth:
@@ -54,6 +55,7 @@ Then configure the MCP server with OAuth:
         "GITLAB_OAUTH_CLIENT_ID": "your_oauth_client_id",
         "GITLAB_OAUTH_CLIENT_SECRET": "your_oauth_client_secret", // Required for Confidential apps only
         "GITLAB_OAUTH_REDIRECT_URI": "http://127.0.0.1:8888/callback",
+        "GITLAB_OAUTH_SCOPE": "api", //Optional: more restrictive scope matching your OAuth app scope
         "GITLAB_API_URL": "your_gitlab_api_url",
         "GITLAB_PROJECT_ID": "your_project_id", // Optional: default project
         "GITLAB_ALLOWED_PROJECT_IDS": "", // Optional: comma-separated list of allowed project IDs
@@ -137,6 +139,7 @@ CLI arguments take precedence over environment variables.
         "GITLAB_USE_OAUTH": "true",
         "GITLAB_OAUTH_CLIENT_ID": "your_oauth_client_id",
         "GITLAB_OAUTH_REDIRECT_URI": "http://127.0.0.1:8888/callback",
+        "GITLAB_OAUTH_SCOPE": "api",
         "GITLAB_API_URL": "https://gitlab.com/api/v4",
         "GITLAB_READ_ONLY_MODE": "false",
         "USE_GITLAB_WIKI": "false",
@@ -170,6 +173,7 @@ CLI arguments take precedence over environment variables.
         "GITLAB_OAUTH_CLIENT_ID": "your_oauth_client_id",
         "GITLAB_OAUTH_CLIENT_SECRET": "${input:gitlab-oauth-secret}",
         "GITLAB_OAUTH_REDIRECT_URI": "http://127.0.0.1:8888/callback",
+        "GITLAB_OAUTH_SCOPE": "api",
         "GITLAB_API_URL": "https://gitlab.com/api/v4",
         "GITLAB_READ_ONLY_MODE": "false"
       }
@@ -334,6 +338,7 @@ docker run -i --rm \
 - `GITLAB_OAUTH_CLIENT_ID`: The Client ID from your GitLab OAuth application. Required when using OAuth.
 - `GITLAB_OAUTH_CLIENT_SECRET`: The Client Secret from your GitLab OAuth application. Required only for Confidential applications.
 - `GITLAB_OAUTH_REDIRECT_URI`: The OAuth callback URL. Default: `http://127.0.0.1:8888/callback`
+- `GITLAB_OAUTH_SCOPE`: OAuth scopes to request (comma- or space-separated). Default: `api` (e.g. `read_api read_user` for read-mostly use cases). **Must be a subset of the scopes enabled on the OAuth app** in GitLab.
 - `GITLAB_OAUTH_TOKEN_PATH`: Custom path to store the OAuth token. Default: `~/.gitlab-mcp-token.json`
 - `REMOTE_AUTHORIZATION`: When set to 'true', enables remote per-session authorization via HTTP headers. In this mode:
   - The server accepts GitLab PAT tokens from HTTP headers (`Authorization: Bearer <token>` or `Private-Token: <token>`) on a per-session basis

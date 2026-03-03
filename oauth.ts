@@ -616,6 +616,7 @@ export async function initializeOAuth(gitlabUrl: string = "https://gitlab.com"):
   const clientSecret = process.env.GITLAB_OAUTH_CLIENT_SECRET;
   const redirectUri = process.env.GITLAB_OAUTH_REDIRECT_URI || "http://127.0.0.1:8888/callback";
   const tokenStoragePath = process.env.GITLAB_OAUTH_TOKEN_PATH;
+  const scopeEnv = process.env.GITLAB_OAUTH_SCOPE;
 
   if (!clientId) {
     throw new Error(
@@ -623,12 +624,20 @@ export async function initializeOAuth(gitlabUrl: string = "https://gitlab.com"):
     );
   }
 
+  const scopes =
+    scopeEnv && scopeEnv.trim().length > 0
+      ? scopeEnv
+          .split(/[,\s]+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : ["api"];
+
   const oauth = new GitLabOAuth({
     clientId,
     clientSecret,
     redirectUri,
     gitlabUrl,
-    scopes: ["api"],
+    scopes,
     tokenStoragePath,
   });
 

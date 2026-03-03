@@ -41,8 +41,9 @@ OAuth2 provides several advantages over personal access tokens:
      - **Confidential**:
        - **Unchecked (recommended for desktop/CLI apps)**: Uses PKCE for security, no client secret needed
        - **Checked (for server environments)**: Requires client secret, provides additional security for server-side apps
-     - **Scopes**: Select the following scope:
-       - `api` - Grants complete read/write access to the API (includes all necessary permissions)
+     - **Scopes**: Select the scope(s) you plan to enable for this OAuth app.
+       - The server will request scopes via `GITLAB_OAUTH_SCOPE` (default: `api`).
+       - **Important**: The requested scopes must be a **subset** of the scopes you selected for the OAuth app. You can request a **more restrictive** set (recommended), e.g. enable `api` on the app but request `read_api read_user`.
 
    ![alt text](<./img/step 3.png>)
 
@@ -80,6 +81,7 @@ Add or update the GitLab MCP server configuration:
         "GITLAB_OAUTH_CLIENT_ID": "your_application_id_here",
         "GITLAB_OAUTH_CLIENT_SECRET": "your_client_secret_here",
         "GITLAB_OAUTH_REDIRECT_URI": "http://127.0.0.1:8888/callback",
+        "GITLAB_OAUTH_SCOPE": "api",
         "GITLAB_API_URL": "https://gitlab.com/api/v4"
       }
     }
@@ -104,6 +106,7 @@ If you're using a self-hosted GitLab instance, update the `GITLAB_API_URL`:
         "GITLAB_OAUTH_CLIENT_ID": "your_application_id_here",
         "GITLAB_OAUTH_CLIENT_SECRET": "your_client_secret_here",
         "GITLAB_OAUTH_REDIRECT_URI": "http://127.0.0.1:8888/callback",
+        "GITLAB_OAUTH_SCOPE": "api",
         "GITLAB_API_URL": "https://your-gitlab-instance.com/api/v4"
       }
     }
