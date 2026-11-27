@@ -13,3 +13,5 @@ test-results-oauth.json
 .opencode*
 .aider*
 .sisyphus
+
+/.idea/
