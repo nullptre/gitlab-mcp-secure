@@ -645,7 +645,7 @@ const createCookieJar = async (): Promise<CookieJar | null> => {
 
 // Cookie jar and fetch - reloaded when cookie file changes
 let cookieJar: CookieJar | null = null;
-let fetch: typeof nodeFetch = nodeFetch;
+let rawFetch: typeof nodeFetch = nodeFetch;
 let lastCookieMtime = 0;
 let cookieReloadLock: Promise<void> | null = null; // Mutex to prevent parallel reloads
 // Auth proxies may redirect and set cookies on the first request. We make a throwaway
@@ -653,6 +653,90 @@ let cookieReloadLock: Promise<void> | null = null; // Mutex to prevent parallel 
 let initialSessionRequestMade = false;
 
 // Cookie jar is loaded on first request via reloadCookiesIfChanged (lastCookieMtime=0 triggers load)
+
+let oauthRefreshLock: Promise<string> | null = null; // Prevent refresh stampede on concurrent 401s
+
+function getUrlString(input: Parameters<typeof nodeFetch>[0]): string {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return input.toString();
+  // node-fetch Request has a .url property
+  return (input as any)?.url ? String((input as any).url) : String(input);
+}
+
+function headersToObject(headers: any): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!headers) return out;
+
+  if (Array.isArray(headers)) {
+    for (const [k, v] of headers) out[String(k)] = String(v);
+    return out;
+  }
+
+  if (typeof headers?.forEach === "function") {
+    headers.forEach((v: any, k: any) => {
+      out[String(k)] = String(v);
+    });
+    return out;
+  }
+
+  if (typeof headers === "object") {
+    for (const [k, v] of Object.entries(headers)) out[k] = String(v);
+  }
+  return out;
+}
+
+async function refreshOAuthAccessToken(): Promise<string> {
+  if (!USE_OAUTH || REMOTE_AUTHORIZATION) {
+    throw new Error("refreshOAuthAccessToken called when OAuth is disabled");
+  }
+  if (oauthRefreshLock) return oauthRefreshLock;
+
+  oauthRefreshLock = (async () => {
+    const gitlabBaseUrl = getEffectiveApiUrl().replace(/\/api\/v4$/, "");
+    const nextToken = await initializeOAuth(gitlabBaseUrl);
+    OAUTH_ACCESS_TOKEN = nextToken;
+    return nextToken;
+  })().finally(() => {
+    oauthRefreshLock = null;
+  });
+
+  return oauthRefreshLock;
+}
+
+// Wrapped fetch that retries once on GitLab OAuth token expiry.
+// Uses `rawFetch` so cookie jar hot-reloads still work.
+let fetch: typeof nodeFetch = async (input, init) => {
+  const response = await rawFetch(input as any, init as any);
+
+  // Only auto-refresh in standard OAuth mode (not remote-auth, not PAT/cookie-only).
+  if (!USE_OAUTH || REMOTE_AUTHORIZATION) return response;
+
+  // Only attempt refresh for GitLab API calls returning an OAuth "invalid_token".
+  if (response.status !== 401) return response;
+
+  const requestUrl = getUrlString(input);
+  if (!requestUrl.includes("/api/v4/")) return response;
+
+  let bodyText = "";
+  try {
+    bodyText = await response.clone().text();
+  } catch {
+    // Ignore body read errors; fall through without refresh.
+    return response;
+  }
+
+  const looksLikeExpiredToken =
+    bodyText.includes("invalid_token") || bodyText.includes("Token is expired");
+  if (!looksLikeExpiredToken) return response;
+
+  await refreshOAuthAccessToken();
+
+  const nextInit: any = { ...(init || {}) };
+  const mergedHeaders = { ...headersToObject(nextInit.headers), ...buildAuthHeaders() };
+  nextInit.headers = mergedHeaders;
+
+  return await rawFetch(input as any, nextInit);
+};
 
 async function reloadCookiesIfChanged(): Promise<void> {
   if (!resolvedCookiePath) return;
@@ -669,7 +753,7 @@ async function reloadCookiesIfChanged(): Promise<void> {
         lastCookieMtime = mtime;
         const newJar = await createCookieJar();
         cookieJar = newJar;
-        fetch = newJar ? fetchCookie(nodeFetch, newJar) : nodeFetch;
+        rawFetch = newJar ? fetchCookie(nodeFetch, newJar) : nodeFetch;
         initialSessionRequestMade = false;
       }
     } catch {
@@ -677,7 +761,7 @@ async function reloadCookiesIfChanged(): Promise<void> {
       if (cookieJar) {
         logger.info("Cookie file removed, clearing cached cookies");
         cookieJar = null;
-        fetch = nodeFetch;
+        rawFetch = nodeFetch;
         lastCookieMtime = 0;
         initialSessionRequestMade = false;
       }
